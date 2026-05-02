@@ -30,6 +30,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public List<Item> getAllItems() {
         List<Item> items = itemRepository.findAllByOrderByUpdatedAtDesc();
+        applyTimeDecayToList(items);
         loadRecentEventsForItems(items);
         return items;
     }
@@ -37,6 +38,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public List<Item> getItemsByCategory(Category category) {
         List<Item> items = itemRepository.findByCategory(category);
+        applyTimeDecayToList(items);
         loadRecentEventsForItems(items);
         return items;
     }
@@ -44,6 +46,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public Optional<Item> getItemById(Long id) {
         Optional<Item> itemOpt = itemRepository.findById(id);
+        itemOpt.ifPresent(this::applyTimeDecayToItem);
         itemOpt.ifPresent(this::loadRecentEventsForItem);
         return itemOpt;
     }
@@ -91,6 +94,8 @@ public class ItemServiceImpl implements ItemService {
     @Transactional
     public Item useItem(Long id) {
         return itemRepository.findById(id).map(item -> {
+            applyTimeDecayToItem(item);
+            
             item.recordUsage();
             createEvent(item, Event.EventType.USE, "使用物品", -item.getRecentChange());
             
@@ -109,15 +114,35 @@ public class ItemServiceImpl implements ItemService {
     public void applyTimeDecayToAllItems() {
         List<Item> items = itemRepository.findAll();
         for (Item item : items) {
-            boolean hadChange = item.getRecentChange() != null && item.getRecentChange() != 0;
-            item.applyTimeDecay();
+            boolean hasDecayChange = item.applyTimeDecay();
             
-            if (item.getRecentChange() != null && item.getRecentChange() < 0 && !hadChange) {
+            if (hasDecayChange) {
                 if (Item.shouldTriggerEventOnDecay()) {
                     triggerRandomEvent(item);
                 }
+                itemRepository.save(item);
             }
-            
+        }
+    }
+    
+    private void applyTimeDecayToList(List<Item> items) {
+        for (Item item : items) {
+            applyTimeDecayToItem(item);
+        }
+    }
+    
+    @Transactional
+    public void applyTimeDecayToItem(Item item) {
+        if (item == null) {
+            return;
+        }
+        
+        boolean hasDecayChange = item.applyTimeDecay();
+        
+        if (hasDecayChange) {
+            if (Item.shouldTriggerEventOnDecay()) {
+                triggerRandomEvent(item);
+            }
             itemRepository.save(item);
         }
     }
@@ -125,6 +150,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public List<Item> getFastAgingItems() {
         List<Item> items = itemRepository.findAll();
+        applyTimeDecayToList(items);
         List<Item> result = items.stream()
                 .filter(Item::isAgingFast)
                 .collect(Collectors.toList());
@@ -135,6 +161,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public List<Item> getAlmostWornOutItems() {
         List<Item> items = itemRepository.findAll();
+        applyTimeDecayToList(items);
         List<Item> result = items.stream()
                 .filter(Item::isAlmostWornOut)
                 .collect(Collectors.toList());
@@ -146,6 +173,8 @@ public class ItemServiceImpl implements ItemService {
     @Transactional
     public Item normalRepair(Long id) {
         return itemRepository.findById(id).map(item -> {
+            applyTimeDecayToItem(item);
+            
             item.applyNormalRepair();
             createEvent(item, Event.EventType.NORMAL_REPAIR, "普通修复: +" + item.getRecentChange(), item.getRecentChange());
             
@@ -159,6 +188,8 @@ public class ItemServiceImpl implements ItemService {
     @Transactional
     public Item strongRepair(Long id) {
         return itemRepository.findById(id).map(item -> {
+            applyTimeDecayToItem(item);
+            
             boolean success = item.applyStrongRepair();
             
             if (success) {
@@ -177,6 +208,8 @@ public class ItemServiceImpl implements ItemService {
     @Transactional
     public Item maintenance(Long id) {
         return itemRepository.findById(id).map(item -> {
+            applyTimeDecayToItem(item);
+            
             item.applyMaintenance();
             createEvent(item, Event.EventType.MAINTENANCE, "维护完成，衰减速度降低", 0);
             
@@ -203,6 +236,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public List<Item> getItemsWithMostNegativeEvents(int limit) {
         List<Item> items = itemRepository.findAll();
+        applyTimeDecayToList(items);
         List<Item> result = items.stream()
                 .filter(item -> item.getNegativeEventCount() != null && item.getNegativeEventCount() > 0)
                 .sorted(Comparator.comparing(Item::getNegativeEventCount, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -215,6 +249,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     public List<Item> getItemsWithMostRepairs(int limit) {
         List<Item> items = itemRepository.findAll();
+        applyTimeDecayToList(items);
         List<Item> result = items.stream()
                 .filter(item -> item.getRepairCount() != null && item.getRepairCount() > 0)
                 .sorted(Comparator.comparing(Item::getRepairCount, Comparator.nullsLast(Comparator.reverseOrder())))

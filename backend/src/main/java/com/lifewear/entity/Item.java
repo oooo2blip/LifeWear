@@ -166,20 +166,20 @@ public class Item {
         return LocalDateTime.now().isBefore(decayPausedUntil);
     }
     
-    public void applyTimeDecay() {
+    public boolean applyTimeDecay() {
         if (lastDurabilityUpdate == null) {
             lastDurabilityUpdate = createdAt != null ? createdAt : LocalDateTime.now();
         }
         
         if (isDecayPaused()) {
-            return;
+            return false;
         }
         
         LocalDateTime now = LocalDateTime.now();
         long hoursSinceLastUpdate = ChronoUnit.HOURS.between(lastDurabilityUpdate, now);
         
         if (hoursSinceLastUpdate <= 0) {
-            return;
+            return false;
         }
         
         int decay = calculateDecayAmount(hoursSinceLastUpdate);
@@ -189,7 +189,10 @@ public class Item {
             this.durability = Math.max(0, this.durability - decay);
             this.recentChange = -(oldDurability - this.durability);
             this.lastDurabilityUpdate = now;
+            return true;
         }
+        
+        return false;
     }
     
     private int calculateDecayAmount(long hours) {
