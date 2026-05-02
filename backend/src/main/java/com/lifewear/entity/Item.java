@@ -52,7 +52,7 @@ public class Item {
     @Transient
     private Integer recentChange = 0;
     
-    @Transient
+    @Column(name = "usage_frequency", nullable = false)
     private Double usageFrequency = 0.0;
     
     @PrePersist
@@ -62,6 +62,9 @@ public class Item {
         lastDurabilityUpdate = LocalDateTime.now();
         if (durability == null) {
             durability = 100;
+        }
+        if (usageFrequency == null) {
+            usageFrequency = 0.0;
         }
     }
     
