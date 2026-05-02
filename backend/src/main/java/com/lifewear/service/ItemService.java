@@ -21,4 +21,10 @@ public interface ItemService {
     void deleteItem(Long id);
     
     Item useItem(Long id);
+    
+    void applyTimeDecayToAllItems();
+    
+    List<Item> getFastAgingItems();
+    
+    List<Item> getAlmostWornOutItems();
 }

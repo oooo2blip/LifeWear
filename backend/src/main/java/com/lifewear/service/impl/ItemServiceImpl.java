@@ -8,9 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class ItemServiceImpl implements ItemService {
@@ -39,6 +39,9 @@ public class ItemServiceImpl implements ItemService {
         if (item.getUsageCount() == null) {
             item.setUsageCount(0);
         }
+        if (item.getDurability() == null) {
+            item.setDurability(100);
+        }
         return itemRepository.save(item);
     }
     
@@ -64,9 +67,34 @@ public class ItemServiceImpl implements ItemService {
     @Transactional
     public Item useItem(Long id) {
         return itemRepository.findById(id).map(item -> {
-            item.setUsageCount(item.getUsageCount() + 1);
-            item.setLastUsedTime(LocalDateTime.now());
+            item.recordUsage();
             return itemRepository.save(item);
         }).orElseThrow(() -> new RuntimeException("Item not found with id: " + id));
+    }
+    
+    @Override
+    @Transactional
+    public void applyTimeDecayToAllItems() {
+        List<Item> items = itemRepository.findAll();
+        for (Item item : items) {
+            item.applyTimeDecay();
+            itemRepository.save(item);
+        }
+    }
+    
+    @Override
+    public List<Item> getFastAgingItems() {
+        List<Item> items = itemRepository.findAll();
+        return items.stream()
+                .filter(Item::isAgingFast)
+                .collect(Collectors.toList());
+    }
+    
+    @Override
+    public List<Item> getAlmostWornOutItems() {
+        List<Item> items = itemRepository.findAll();
+        return items.stream()
+                .filter(Item::isAlmostWornOut)
+                .collect(Collectors.toList());
     }
 }

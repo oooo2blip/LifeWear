@@ -20,7 +20,17 @@ public class ItemController {
     private ItemService itemService;
     
     @GetMapping
-    public List<Item> getAllItems(@RequestParam(required = false) Category category) {
+    public List<Item> getAllItems(@RequestParam(required = false) Category category,
+                                    @RequestParam(required = false) String filter) {
+        if (filter != null) {
+            switch (filter) {
+                case "fast-aging":
+                    return itemService.getFastAgingItems();
+                case "almost-worn-out":
+                    return itemService.getAlmostWornOutItems();
+            }
+        }
+        
         if (category != null) {
             return itemService.getItemsByCategory(category);
         }
@@ -82,5 +92,18 @@ public class ItemController {
             categories.add(map);
         }
         return ResponseEntity.ok(categories);
+    }
+    
+    @GetMapping("/statuses")
+    public ResponseEntity<List<Map<String, Object>>> getStatuses() {
+        List<Map<String, Object>> statuses = new java.util.ArrayList<>();
+        for (Item.Status status : Item.Status.values()) {
+            Map<String, Object> map = new java.util.HashMap<>();
+            map.put("value", status.name());
+            map.put("label", status.getDisplayName());
+            map.put("color", status.getColor());
+            statuses.add(map);
+        }
+        return ResponseEntity.ok(statuses);
     }
 }
