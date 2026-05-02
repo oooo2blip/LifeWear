@@ -5,6 +5,8 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 
 @Data
@@ -13,6 +15,9 @@ import java.util.Random;
 public class Item {
     
     private static final Random RANDOM = new Random();
+    private static final double BASE_DECAY_RATE = 0.1;
+    private static final int MAX_REPAIR_COUNT = 10;
+    private static final int REPAIR_FAILURE_THRESHOLD = 8;
     
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -55,6 +60,21 @@ public class Item {
     @Column(name = "usage_frequency", nullable = false)
     private Double usageFrequency = 0.0;
     
+    @Column(name = "repair_count", nullable = false)
+    private Integer repairCount = 0;
+    
+    @Column(name = "decay_rate_multiplier", nullable = false)
+    private Double decayRateMultiplier = 1.0;
+    
+    @Column(name = "decay_paused_until")
+    private LocalDateTime decayPausedUntil;
+    
+    @Column(name = "negative_event_count", nullable = false)
+    private Integer negativeEventCount = 0;
+    
+    @Transient
+    private List<Event> recentEvents = new ArrayList<>();
+    
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
@@ -66,6 +86,15 @@ public class Item {
         if (usageFrequency == null) {
             usageFrequency = 0.0;
         }
+        if (repairCount == null) {
+            repairCount = 0;
+        }
+        if (decayRateMultiplier == null) {
+            decayRateMultiplier = 1.0;
+        }
+        if (negativeEventCount == null) {
+            negativeEventCount = 0;
+        }
     }
     
     @PreUpdate
@@ -74,17 +103,20 @@ public class Item {
     }
     
     public enum Status {
-        GOOD("良好", "good"),
-        NORMAL("普通", "normal"),
-        DAMAGED("破损", "damaged"),
-        WORN_OUT("报废", "worn-out");
+        STABLE_GOOD("稳定良好", "stable-good", "高耐久 + 无异常"),
+        NORMAL_USE("正常使用", "normal-use", "轻微衰减"),
+        DAMAGED_FLUCTUATING("受损波动", "damaged-fluctuating", "存在负面事件"),
+        UNSTABLE("不稳定状态", "unstable", "频繁损坏"),
+        ALMOST_WORN_OUT("接近报废", "almost-worn-out", "不可逆损伤");
         
         private final String displayName;
         private final String color;
+        private final String description;
         
-        Status(String displayName, String color) {
+        Status(String displayName, String color, String description) {
             this.displayName = displayName;
             this.color = color;
+            this.description = description;
         }
         
         public String getDisplayName() {
@@ -94,26 +126,53 @@ public class Item {
         public String getColor() {
             return color;
         }
+        
+        public String getDescription() {
+            return description;
+        }
     }
     
     public Status getStatus() {
         if (durability == null) {
             durability = 100;
         }
-        if (durability >= 80) {
-            return Status.GOOD;
-        } else if (durability >= 50) {
-            return Status.NORMAL;
-        } else if (durability >= 20) {
-            return Status.DAMAGED;
-        } else {
-            return Status.WORN_OUT;
+        if (negativeEventCount == null) {
+            negativeEventCount = 0;
         }
+        
+        if (durability < 20) {
+            return Status.ALMOST_WORN_OUT;
+        }
+        
+        if (negativeEventCount >= 5) {
+            return Status.UNSTABLE;
+        }
+        
+        if (negativeEventCount >= 2) {
+            return Status.DAMAGED_FLUCTUATING;
+        }
+        
+        if (durability >= 80 && negativeEventCount == 0) {
+            return Status.STABLE_GOOD;
+        }
+        
+        return Status.NORMAL_USE;
+    }
+    
+    public boolean isDecayPaused() {
+        if (decayPausedUntil == null) {
+            return false;
+        }
+        return LocalDateTime.now().isBefore(decayPausedUntil);
     }
     
     public void applyTimeDecay() {
         if (lastDurabilityUpdate == null) {
             lastDurabilityUpdate = createdAt != null ? createdAt : LocalDateTime.now();
+        }
+        
+        if (isDecayPaused()) {
+            return;
         }
         
         LocalDateTime now = LocalDateTime.now();
@@ -136,9 +195,10 @@ public class Item {
     private int calculateDecayAmount(long hours) {
         if (hours <= 0) return 0;
         
-        double baseDecay = 0.1 * hours;
+        double baseDecay = BASE_DECAY_RATE * hours;
         double usageFrequencyBonus = this.usageFrequency * 0.5;
-        double totalDecay = baseDecay + usageFrequencyBonus;
+        double multiplier = this.decayRateMultiplier != null ? this.decayRateMultiplier : 1.0;
+        double totalDecay = (baseDecay + usageFrequencyBonus) * multiplier;
         
         return (int) Math.floor(totalDecay);
     }
@@ -176,5 +236,85 @@ public class Item {
     
     public boolean isAlmostWornOut() {
         return durability != null && durability < 20;
+    }
+    
+    public int calculateNormalRepairAmount() {
+        int baseAmount = RANDOM.nextInt(11) + 10;
+        double reductionFactor = Math.max(0.3, 1.0 - (repairCount * 0.07));
+        return (int) Math.floor(baseAmount * reductionFactor);
+    }
+    
+    public int calculateStrongRepairAmount() {
+        int baseAmount = RANDOM.nextInt(21) + 30;
+        double reductionFactor = Math.max(0.3, 1.0 - (repairCount * 0.07));
+        return (int) Math.floor(baseAmount * reductionFactor);
+    }
+    
+    public boolean shouldStrongRepairFail() {
+        if (repairCount < REPAIR_FAILURE_THRESHOLD) {
+            return false;
+        }
+        double failChance = (repairCount - REPAIR_FAILURE_THRESHOLD + 1) * 0.15;
+        return RANDOM.nextDouble() < failChance;
+    }
+    
+    public void applyNormalRepair() {
+        int repairAmount = calculateNormalRepairAmount();
+        int oldDurability = this.durability;
+        this.durability = Math.min(100, this.durability + repairAmount);
+        this.recentChange = this.durability - oldDurability;
+        this.repairCount++;
+    }
+    
+    public boolean applyStrongRepair() {
+        if (shouldStrongRepairFail()) {
+            return false;
+        }
+        int repairAmount = calculateStrongRepairAmount();
+        int oldDurability = this.durability;
+        this.durability = Math.min(100, this.durability + repairAmount);
+        this.recentChange = this.durability - oldDurability;
+        this.repairCount++;
+        return true;
+    }
+    
+    public void applyMaintenance() {
+        this.decayRateMultiplier = Math.max(0.5, this.decayRateMultiplier - 0.2);
+        this.repairCount++;
+    }
+    
+    public void applyStatusPollution() {
+        this.decayRateMultiplier = Math.min(3.0, this.decayRateMultiplier + 0.3);
+    }
+    
+    public void applyShortTermStability() {
+        this.decayPausedUntil = LocalDateTime.now().plusHours(24);
+    }
+    
+    public void addNegativeEvent() {
+        if (this.negativeEventCount == null) {
+            this.negativeEventCount = 0;
+        }
+        this.negativeEventCount++;
+    }
+    
+    public void resetNegativeEvents() {
+        this.negativeEventCount = 0;
+    }
+    
+    public static int getRandomSlightDamage() {
+        return -(RANDOM.nextInt(11) + 5);
+    }
+    
+    public static int getRandomSevereDamage() {
+        return -(RANDOM.nextInt(21) + 20);
+    }
+    
+    public static boolean shouldTriggerEventOnUse() {
+        return RANDOM.nextDouble() < 0.15;
+    }
+    
+    public static boolean shouldTriggerEventOnDecay() {
+        return RANDOM.nextDouble() < 0.05;
     }
 }
