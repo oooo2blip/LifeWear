@@ -9,8 +9,10 @@ const api = axios.create({
 })
 
 export const itemApi = {
-  getAllItems: (category = null) => {
-    const params = category ? { category } : {}
+  getAllItems: (category = null, filter = null) => {
+    const params = {}
+    if (category) params.category = category
+    if (filter) params.filter = filter
     return api.get('/items', { params })
   },
   
@@ -36,6 +38,10 @@ export const itemApi = {
   
   getCategories: () => {
     return api.get('/items/categories')
+  },
+  
+  getStatuses: () => {
+    return api.get('/items/statuses')
   }
 }
 
