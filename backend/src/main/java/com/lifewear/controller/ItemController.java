@@ -1,6 +1,7 @@
 package com.lifewear.controller;
 
 import com.lifewear.entity.Category;
+import com.lifewear.entity.Event;
 import com.lifewear.entity.Item;
 import com.lifewear.service.ItemService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +29,10 @@ public class ItemController {
                     return itemService.getFastAgingItems();
                 case "almost-worn-out":
                     return itemService.getAlmostWornOutItems();
+                case "most-negative-events":
+                    return itemService.getItemsWithMostNegativeEvents(10);
+                case "most-repairs":
+                    return itemService.getItemsWithMostRepairs(10);
             }
         }
         
@@ -82,6 +87,68 @@ public class ItemController {
         }
     }
     
+    @PostMapping("/{id}/repair/normal")
+    public ResponseEntity<Item> normalRepair(@PathVariable Long id) {
+        try {
+            Item updatedItem = itemService.normalRepair(id);
+            return ResponseEntity.ok(updatedItem);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+    
+    @PostMapping("/{id}/repair/strong")
+    public ResponseEntity<Item> strongRepair(@PathVariable Long id) {
+        try {
+            Item updatedItem = itemService.strongRepair(id);
+            return ResponseEntity.ok(updatedItem);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+    
+    @PostMapping("/{id}/maintenance")
+    public ResponseEntity<Item> maintenance(@PathVariable Long id) {
+        try {
+            Item updatedItem = itemService.maintenance(id);
+            return ResponseEntity.ok(updatedItem);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+    
+    @GetMapping("/{id}/events")
+    public ResponseEntity<List<Event>> getItemEvents(@PathVariable Long id) {
+        try {
+            List<Event> events = itemService.getItemEvents(id);
+            return ResponseEntity.ok(events);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+    
+    @GetMapping("/{id}/events/recent")
+    public ResponseEntity<List<Event>> getRecentItemEvents(@PathVariable Long id) {
+        try {
+            List<Event> events = itemService.getRecentItemEvents(id);
+            return ResponseEntity.ok(events);
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+    
+    @GetMapping("/statistics/most-negative-events")
+    public ResponseEntity<List<Item>> getItemsWithMostNegativeEvents(@RequestParam(defaultValue = "10") int limit) {
+        List<Item> items = itemService.getItemsWithMostNegativeEvents(limit);
+        return ResponseEntity.ok(items);
+    }
+    
+    @GetMapping("/statistics/most-repairs")
+    public ResponseEntity<List<Item>> getItemsWithMostRepairs(@RequestParam(defaultValue = "10") int limit) {
+        List<Item> items = itemService.getItemsWithMostRepairs(limit);
+        return ResponseEntity.ok(items);
+    }
+    
     @GetMapping("/categories")
     public ResponseEntity<List<Map<String, Object>>> getCategories() {
         List<Map<String, Object>> categories = new java.util.ArrayList<>();
@@ -102,8 +169,24 @@ public class ItemController {
             map.put("value", status.name());
             map.put("label", status.getDisplayName());
             map.put("color", status.getColor());
+            map.put("description", status.getDescription());
             statuses.add(map);
         }
         return ResponseEntity.ok(statuses);
+    }
+    
+    @GetMapping("/event-types")
+    public ResponseEntity<List<Map<String, Object>>> getEventTypes() {
+        List<Map<String, Object>> eventTypes = new java.util.ArrayList<>();
+        for (Event.EventType type : Event.EventType.values()) {
+            Map<String, Object> map = new java.util.HashMap<>();
+            map.put("value", type.name());
+            map.put("label", type.getDisplayName());
+            map.put("category", type.getCategory());
+            map.put("isNegative", type.isNegative());
+            map.put("isPositive", type.isPositive());
+            eventTypes.add(map);
+        }
+        return ResponseEntity.ok(eventTypes);
     }
 }

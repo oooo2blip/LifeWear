@@ -1,6 +1,7 @@
 package com.lifewear.service;
 
 import com.lifewear.entity.Category;
+import com.lifewear.entity.Event;
 import com.lifewear.entity.Item;
 
 import java.util.List;
@@ -27,4 +28,22 @@ public interface ItemService {
     List<Item> getFastAgingItems();
     
     List<Item> getAlmostWornOutItems();
+    
+    Item normalRepair(Long id);
+    
+    Item strongRepair(Long id);
+    
+    Item maintenance(Long id);
+    
+    List<Event> getItemEvents(Long id);
+    
+    List<Event> getRecentItemEvents(Long id);
+    
+    List<Item> getItemsWithMostNegativeEvents(int limit);
+    
+    List<Item> getItemsWithMostRepairs(int limit);
+    
+    void loadRecentEventsForItem(Item item);
+    
+    void loadRecentEventsForItems(List<Item> items);
 }
